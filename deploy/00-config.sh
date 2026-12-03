@@ -57,5 +57,5 @@ build_and_push() {
 }
 
 service_url() {
-  gcloud run services describe "$1" --region "${REGION}" --format='value(status.url)' 2>/dev/null
+  gcloud run services describe "$1" --region "${REGION}" --format='value(status.url)' 2>/dev/null || true
 }
