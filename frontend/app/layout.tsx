@@ -1,18 +1,15 @@
 
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+// Geist fonts from the npm package (files ship in node_modules), not from
+// next/font/google: the build then needs no access to Google Fonts, which is
+// often blocked or flaky in Cloud Shell and on college networks.
+import { GeistSans } from "geist/font/sans";
+import { GeistMono } from "geist/font/mono";
 import "./globals.css";
 import { AppShell } from "@/components/AppShell";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+const geistSans = GeistSans; // sets --font-geist-sans
+const geistMono = GeistMono; // sets --font-geist-mono
 
 export const metadata: Metadata = {
   title: "Create Next App",
