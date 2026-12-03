@@ -6,17 +6,22 @@ set -euo pipefail
 source "$(dirname "$0")/00-config.sh"
 
 BASE="${BASE:-$(service_url "${WEB_SERVICE}")}"
-[[ -n "${BASE}" ]] || { echo "❌ Web service not deployed yet: ./deploy/04-deploy-web.sh"; exit 1; }
+[[ -n "${BASE}" ]] || die "The website is not deployed yet." "Run ./deploy/04-deploy-web.sh first."
 
-JAR="$(mktemp)"; FILE="$(mktemp)"; trap 'rm -f "${JAR}" "${FILE}"' EXIT
+JAR="$(mktemp)"; FILE="$(mktemp)"; BODY="$(mktemp)"; trap 'rm -f "${JAR}" "${FILE}" "${BODY}"' EXIT
 EMAIL="smoke-$(date +%s)@example.com"
 PASS="$(openssl rand -hex 12)"
 PASSED=0
 check() {   # check <label> <expected-http-code> <curl args...>
   local label="$1" want="$2"; shift 2
-  local got; got="$(curl -sS -o /dev/null -w '%{http_code}' -b "${JAR}" -c "${JAR}" "$@")"
+  local got; got="$(curl -sS -m 60 -o "${BODY}" -w '%{http_code}' -b "${JAR}" -c "${JAR}" "$@" || true)"
   if [[ "${got}" == "${want}" ]]; then ok "${label} (${got})"; PASSED=$((PASSED+1))
-  else echo "❌ ${label}: expected ${want}, got ${got}"; exit 1; fi
+  else
+    echo "❌ ${label}: expected ${want}, got ${got}"
+    printf '   Server said: %s\n' "$(head -c 300 "${BODY}" 2>/dev/null)"
+    echo "   500/502/503 → run ./deploy/03-deploy-api.sh (it explains API problems)."
+    exit 1
+  fi
 }
 
 step "Testing ${BASE}"

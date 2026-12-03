@@ -214,7 +214,7 @@ Read the script while it runs. Every step has a reason:
 ./deploy/02-create-secrets.sh
 ```
 
-Paste the Atlas connection string when asked. Input is hidden, so nothing appears as you paste. The script also **generates a random key** that signs login sessions. You never see it.
+Paste the Atlas connection string when asked. Input is hidden, so nothing appears as you paste. The script then **tests the connection to Atlas** (about 10 s) and only stores the string if it works; if not, it tells you exactly what to fix in Atlas. It also **generates a random key** that signs login sessions. You never see it.
 
 🔐 Neither secret ever touches your code, the container image or GitHub. Only `ea-runtime` can read them.
 
@@ -389,6 +389,10 @@ gcloud run services update-traffic ea-api --region asia-south1 --to-revisions PR
 | Website loads but login does nothing / 401 everywhere | Re-run `04-deploy-web.sh`. The web image must be built **after** the API exists |
 | Upload fails with 500 | Re-run `01` (bucket permission), then `03` |
 | `docker: permission denied` / no daemon | The scripts fall back to Cloud Build automatically |
+| `02` says *Atlas rejected the username or password* / *Atlas did not answer* | Do what it prints (new password, or Network Access → `0.0.0.0/0`), then run `02` again. Nothing was stored |
+| `03` says *The API did not start* or *health check fails (HTTP 503)* | It read the API's logs: follow the fix it prints, then run `03` again |
+| `04` build fails: `Can't resolve '@vercel/turbopack-next/internal/font/google/font'` | Your copy is older than the font fix: `git pull`, then run `04` again |
+| A script stops right after *Pushing* with no message | Your copy is older than the fix: `git pull`, then run the script again |
 | Any screen asks for a card | **Stop.** Don't enter one. Call a mentor |
 | Cloud Shell disconnected | Re-open it, `cd Zero-to-hero-expert-assistance`. Your files are kept |
 | Cloud Shell: *Authorize Cloud Shell* pop-up | Click **Authorize**. It appears once per session when a command needs your account |

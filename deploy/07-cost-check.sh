@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Read-only audit: is this project still set up to cost (almost) nothing?
 # Changes nothing. Mentors: run it on any laptop where someone is worried.
-set -euo pipefail
+set -uo pipefail   # no -e: a failed lookup reports and moves on
 source "$(dirname "$0")/00-config.sh"
 
 PASS=0; FAIL=0
@@ -18,7 +18,8 @@ import json, sys
 a = json.load(sys.stdin)["spec"]["template"]["metadata"].get("annotations", {})
 print(a.get("autoscaling.knative.dev/minScale", "0"),
       a.get("autoscaling.knative.dev/maxScale", "100"),
-      a.get("run.googleapis.com/cpu-throttling", "true"))')
+      a.get("run.googleapis.com/cpu-throttling", "true"))' 2>/dev/null || echo "? ? ?")
+  [[ "${min}" == "?" ]] && { bad "${svc}: could not read its settings"; continue; }
   [[ "${min}" == "0" ]] && good "${svc}: min-instances 0" \
     || bad "${svc}: min-instances ${min} (billed while idle). Fix: gcloud run services update ${svc} --region ${REGION} --min-instances 0"
   (( max <= MAX_INSTANCES )) && good "${svc}: max-instances ${max}" \

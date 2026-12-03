@@ -4,8 +4,7 @@
 # Uses a throwaway local MongoDB, so you don't need Atlas for this.
 services:
   mongo:
-    image: mongo:7
-    ports: ["27017:27017"]
+    image: mongo:7   # reachable as mongo:27017 inside compose only
 
   api:
     build: ./backend

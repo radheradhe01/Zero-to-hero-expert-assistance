@@ -6,15 +6,17 @@ set -euo pipefail
 source "$(dirname "$0")/00-config.sh"
 
 BILLING_ACCOUNT="$(gcloud billing projects describe "${PROJECT_ID}" \
-                    --format='value(billingAccountName)' | sed 's|billingAccounts/||')"
-PROJECT_NUMBER="$(gcloud projects describe "${PROJECT_ID}" --format='value(projectNumber)')"
+                    --format='value(billingAccountName)' 2>/dev/null | sed 's|billingAccounts/||' || true)"
+[[ -n "${BILLING_ACCOUNT}" ]] || die "No billing account linked to ${PROJECT_ID}." "Checkpoint 0, step 4, then run this again."
+PROJECT_NUMBER="$(gcloud projects describe "${PROJECT_ID}" --format='value(projectNumber)' 2>/dev/null || true)"
+[[ -n "${PROJECT_NUMBER}" ]] || die "Could not read the project number of ${PROJECT_ID}." "Check: gcloud config get-value project"
 CURRENCY="$(gcloud billing accounts describe "${BILLING_ACCOUNT}" --format='value(currencyCode)' 2>/dev/null || echo USD)"
 
 if [[ -z "${BUDGET_AMOUNT:-}" ]]; then
   case "${CURRENCY}" in
     USD) BUDGET_AMOUNT=5 ;;
     INR) BUDGET_AMOUNT=440 ;;   # roughly $5
-    *)   echo "Billing currency is ${CURRENCY}. Re-run with BUDGET_AMOUNT=<amount>"; exit 1 ;;
+    *)   die "Billing currency is ${CURRENCY}." "Run again with an amount, e.g.:  BUDGET_AMOUNT=5 ./deploy/06-budget-alert.sh" ;;
   esac
 fi
 

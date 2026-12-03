@@ -25,3 +25,4 @@ if [[ "${1:-}" == "--all" ]]; then
   gcloud iam service-accounts delete "${WEB_SA}" --quiet 2>/dev/null && ok "deleted ea-web" || true
 fi
 ok "Cleanup finished"
+echo "Left in place: the budget alert (Billing → Budgets & alerts) and your Atlas cluster."

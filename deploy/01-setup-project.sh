@@ -7,11 +7,13 @@ source "$(dirname "$0")/00-config.sh"
 step "Project: ${PROJECT_ID}   Region: ${REGION}"
 
 step "Checking billing is linked (your \$5 credit lives on the billing account)"
-if [[ "$(gcloud billing projects describe "${PROJECT_ID}" --format='value(billingEnabled)')" != "True" ]]; then
-  echo "❌ Billing is not enabled on ${PROJECT_ID}."
-  echo "   Console → Billing → Link a billing account → pick the one your credit created."
-  exit 1
-fi
+# The billing check itself needs the Cloud Billing API; switch it on first so
+# gcloud doesn't stop to ask.
+gcloud services enable cloudbilling.googleapis.com --quiet >/dev/null 2>&1 || true
+BILLING="$(gcloud billing projects describe "${PROJECT_ID}" --format='value(billingEnabled)' 2>/dev/null || true)"
+[[ "${BILLING}" == "True" ]] || die "Billing is not enabled on ${PROJECT_ID}." \
+  "Console → Billing → Link a billing account → pick the one your credit created." \
+  "Then run this script again."
 ok "Billing linked"
 
 step "Enabling APIs (about 1 minute the first time)"
@@ -23,12 +25,14 @@ gcloud services enable \
   storage.googleapis.com \
   iam.googleapis.com \
   cloudresourcemanager.googleapis.com \
+  cloudbilling.googleapis.com \
   billingbudgets.googleapis.com \
-  logging.googleapis.com
+  logging.googleapis.com \
+  || die "Could not enable the APIs." "Wait a minute (billing can take that long to apply), then run this script again."
 ok "APIs enabled"
 
 step "Making sure paid image scanning is OFF (billed per pushed image)"
-ENABLED="$(gcloud services list --enabled --format='value(config.name)')"
+ENABLED="$(gcloud services list --enabled --format='value(config.name)' 2>/dev/null || true)"
 for paid in containerscanning.googleapis.com ondemandscanning.googleapis.com; do
   if grep -qx "${paid}" <<<"${ENABLED}"; then
     warn "${paid} is on. Disabling it."
@@ -71,11 +75,15 @@ step "Cloud Storage bucket for uploaded documents: gs://${BUCKET}"
 # Containers lose their disk when they stop, so uploads go to a bucket.
 if ! gcloud storage buckets describe "gs://${BUCKET}" >/dev/null 2>&1; then
   gcloud storage buckets create "gs://${BUCKET}" --location="${REGION}" \
-    --uniform-bucket-level-access --public-access-prevention --soft-delete-duration=0
+    --uniform-bucket-level-access --public-access-prevention --soft-delete-duration=0 \
+    || die "Could not create gs://${BUCKET}." \
+         "If the name is taken, pick another and use it for 01 and 03:" \
+         "  BUCKET=${PROJECT_ID}-uploads-2 ./deploy/01-setup-project.sh"
 fi
 # Only the API identity may read/write it. Nothing in it is public.
-gcloud storage buckets add-iam-policy-binding "gs://${BUCKET}" \
-  --member="serviceAccount:${RUNTIME_SA}" --role="roles/storage.objectUser" --quiet >/dev/null
+retry gcloud storage buckets add-iam-policy-binding "gs://${BUCKET}" \
+  --member="serviceAccount:${RUNTIME_SA}" --role="roles/storage.objectUser" --quiet >/dev/null \
+  || die "Could not give ea-runtime access to the bucket." "Wait a minute, then run this script again."
 ok "Bucket ready (private)"
 
 printf '\n🎉 Setup done. Next: ./deploy/02-create-secrets.sh\n'

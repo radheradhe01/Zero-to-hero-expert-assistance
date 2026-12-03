@@ -6,7 +6,7 @@ source "$(dirname "$0")/00-config.sh"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 API_URL="$(service_url "${API_SERVICE}")"
-if [[ -z "${API_URL}" ]]; then echo "❌ Deploy the API first: ./deploy/03-deploy-api.sh"; exit 1; fi
+[[ -n "${API_URL}" ]] || die "The API is not deployed yet." "Run ./deploy/03-deploy-api.sh first."
 
 IMAGE="${IMAGE_BASE}/web:${TAG}"
 # next.config.ts forwards /api/* to BACKEND_URL. It is read at build time,
@@ -30,14 +30,15 @@ WEB_URL="$(service_url "${WEB_SERVICE}")"
 
 step "Pointing the API's CORS setting at the web app"
 gcloud run services update "${API_SERVICE}" --region "${REGION}" \
-  --update-env-vars "FRONTEND_ORIGIN=${WEB_URL}" --quiet >/dev/null
+  --update-env-vars "FRONTEND_ORIGIN=${WEB_URL}" --quiet >/dev/null \
+  || die "The website is live at ${WEB_URL}, but restarting the API failed." \
+         "Run ./deploy/03-deploy-api.sh: it redeploys the API and explains what is wrong."
 
 step "Checking the website can reach the API through its own URL"
 if ! curl -fsS --retry 5 --retry-delay 5 -m 40 "${WEB_URL}/api/health"; then
   echo
-  warn "The website is live, but the API behind it is not healthy."
-  echo "  Run ./deploy/03-deploy-api.sh: it checks the API and explains what is wrong."
-  exit 1
+  die "The website is live, but the API behind it is not healthy." \
+      "Run ./deploy/03-deploy-api.sh: it checks the API and explains what is wrong."
 fi
 echo
 

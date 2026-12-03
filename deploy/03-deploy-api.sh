@@ -5,7 +5,7 @@ source "$(dirname "$0")/00-config.sh"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 for s in "${MONGO_SECRET}" "${JWT_SECRET}"; do
-  gcloud secrets describe "${s}" >/dev/null 2>&1 || { echo "❌ Secret '${s}' missing: run ./deploy/02-create-secrets.sh"; exit 1; }
+  gcloud secrets describe "${s}" >/dev/null 2>&1 || die "Secret '${s}' is missing." "Run ./deploy/02-create-secrets.sh first."
 done
 
 IMAGE="${IMAGE_BASE}/api:${TAG}"
@@ -57,8 +57,9 @@ explain_failure() {
   else
     warn "No known cause found. Post the log lines below in the WhatsApp group."
   fi
+  # gcloud lists newest first: take the newest 15 and print them oldest first.
   printf '\nLast log lines:\n'
-  grep -v '^$' <<<"${logs}" | head -15 | sed 's/^/  │ /'
+  grep -v '^$' <<<"${logs}" | head -15 | awk '{l[NR]=$0} END {for (i=NR; i>0; i--) print "  │ " l[i]}'
   exit 1
 }
 
