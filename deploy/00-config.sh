@@ -37,7 +37,7 @@ build_and_push() {
   for a in "$@"; do args+=(--build-arg "$a"); done
   if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
     step "Building ${image##*/} with Docker"
-    docker build "${args[@]}" -t "${image}" "${context}"
+    docker build ${args[@]+"${args[@]}"} -t "${image}" "${context}"
     step "Pushing to Artifact Registry"
     docker push "${image}"
   else

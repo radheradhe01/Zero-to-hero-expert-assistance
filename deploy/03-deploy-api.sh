@@ -22,6 +22,41 @@ step "Deploying ${API_SERVICE} to Cloud Run (${REGION})"
 #   --service-account     runs as ea-runtime (least privilege)
 #   --set-secrets         Atlas string + JWT key injected from Secret Manager
 #   --add-volume          the uploads bucket appears as the folder /mnt/uploads
+
+# If the new revision never starts, read its logs and say why in plain words.
+explain_failure() {
+  local rev logs
+  rev="$(gcloud run services describe "${API_SERVICE}" --region "${REGION}" \
+           --format='value(status.latestCreatedRevisionName)' 2>/dev/null || true)"
+  printf '\n\033[1;31m✖ The API did not start. Reading its logs%s...\033[0m\n' "${rev:+ (${rev})}"
+  sleep 10   # logs reach Cloud Logging a few seconds late
+  logs="$(gcloud logging read "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${API_SERVICE}\"${rev:+ AND resource.labels.revision_name=\"${rev}\"}" \
+            --freshness=30m --limit=200 --format='value(textPayload)' 2>/dev/null || true)"
+  if grep -qiE 'bad auth|authentication failed' <<<"${logs}"; then
+    warn "Atlas rejected the username or password in your connection string."
+    echo "  Fix: Atlas → Database Access → eaadmin → Edit → Autogenerate a new password → Update User."
+    echo "       Then ./deploy/02-create-secrets.sh (paste the new string) and ./deploy/03-deploy-api.sh"
+  elif grep -qiE 'ServerSelectionTimeout|timed out|No servers|SSL handshake' <<<"${logs}"; then
+    warn "Cloud Run could not reach your Atlas cluster."
+    echo "  Fix: Atlas → Security → Network Access → Add IP Address → Allow access from anywhere (0.0.0.0/0)."
+    echo "       Wait until it says Active, check the cluster is Active, then ./deploy/03-deploy-api.sh"
+  elif grep -qiE 'InvalidURI|ConfigurationError|DNS|does not exist' <<<"${logs}"; then
+    warn "The connection string is not valid (a part missing, or <db_password> left in)."
+    echo "  Fix: copy it again from Atlas → Connect → Drivers, then ./deploy/02-create-secrets.sh and ./deploy/03-deploy-api.sh"
+  elif grep -qiE 'Field required' <<<"${logs}"; then
+    warn "A secret did not reach the API."
+    echo "  Fix: ./deploy/02-create-secrets.sh, then ./deploy/03-deploy-api.sh"
+  elif grep -qiE 'permission denied|mount' <<<"${logs}"; then
+    warn "The uploads bucket could not be mounted."
+    echo "  Fix: ./deploy/01-setup-project.sh, then ./deploy/03-deploy-api.sh"
+  else
+    warn "No known cause found. Post the log lines below in the WhatsApp group."
+  fi
+  printf '\nLast log lines:\n'
+  grep -v '^$' <<<"${logs}" | head -15 | sed 's/^/  │ /'
+  exit 1
+}
+
 gcloud run deploy "${API_SERVICE}" \
   --image "${IMAGE}" \
   --region "${REGION}" \
@@ -39,7 +74,7 @@ gcloud run deploy "${API_SERVICE}" \
   --clear-volumes \
   --add-volume "name=uploads,type=cloud-storage,bucket=${BUCKET},mount-path=/mnt/uploads,mount-options=uid=${APP_UID};gid=${APP_UID}" \
   --labels app=expert-assistant,tier=api \
-  --quiet
+  --quiet || explain_failure
 
 API_URL="$(service_url "${API_SERVICE}")"
 step "Health check (the API pings MongoDB Atlas)"
