@@ -33,7 +33,13 @@ gcloud run services update "${API_SERVICE}" --region "${REGION}" \
   --update-env-vars "FRONTEND_ORIGIN=${WEB_URL}" --quiet >/dev/null
 
 step "Checking the website can reach the API through its own URL"
-curl -fsS --retry 3 --retry-delay 3 "${WEB_URL}/api/health" && echo
+if ! curl -fsS --retry 5 --retry-delay 5 -m 40 "${WEB_URL}/api/health"; then
+  echo
+  warn "The website is live, but the API behind it is not healthy."
+  echo "  Run ./deploy/03-deploy-api.sh: it checks the API and explains what is wrong."
+  exit 1
+fi
+echo
 
 ok "Web app live at ${WEB_URL}"
 printf '\n🎉 Open it, click Account → Register, then try Tasks, Notes, Calendar and AI Assistant uploads.\n'

@@ -1,3 +1,4 @@
+import logging
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -5,6 +6,7 @@ from app.core.config import settings
 from app.db.mongo import close_mongo_connection, connect_to_mongo, mongo
 from app.routers import auth, documents, events, notes, preferences, tasks
 
+logger = logging.getLogger("uvicorn.error")
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
@@ -35,5 +37,13 @@ app.include_router(documents.router)
 async def health_check():
     if mongo.client is None:
         raise HTTPException(status_code=503, detail="Database client not initialized.")
-    await mongo.client.admin.command("ping")
+    try:
+        await mongo.client.admin.command("ping")
+    except Exception as exc:
+        # Full error in the logs; only its type in the public response
+        # (e.g. ServerSelectionTimeoutError, OperationFailure, AutoReconnect).
+        logger.exception("Health check: MongoDB ping failed")
+        raise HTTPException(
+            status_code=503, detail=f"Database unreachable: {type(exc).__name__}"
+        ) from exc
     return {"status": "ok", "database": "connected"}
